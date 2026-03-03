@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title AgentRegistry
+ * @notice ERC-8004 compatible identity registry.
+ *         Each PhantomVault agent is represented as an ERC-721 NFT
+ *         with an on-chain reputation score (0-100).
+ */
+contract AgentRegistry is ERC721URIStorage, Ownable {
+    struct AgentInfo {
+        address owner;
+        string  metadataURI;
+        uint8   reputation;
+        uint256 registeredAt;
+        bool    active;
+    }
+
+    uint256 private _nextId = 1;
+    mapping(uint256 => AgentInfo) public agents;
+    mapping(address => bool) public validators;
+
+    event AgentRegistered(uint256 indexed agentId, address indexed owner);
+    event ReputationUpdated(uint256 indexed agentId, uint8 prev, uint8 next);
+    event ValidatorSet(address indexed validator, bool status);
+
+    error NotValidator();
+    error AgentNotFound();
+    error ScoreOutOfRange();
+
+    modifier onlyValidator() {
+        if (!validators[msg.sender] && msg.sender != owner()) revert NotValidator();
+        _;
+    }
+
+    constructor(address _owner)
+        ERC721("PhantomVault Agent", "PVAGENT")
+        Ownable(_owner)
+    {}
+
+    /// @notice Register a new agent. Mints an ERC-8004 identity NFT.
+    /// @param metadataURI IPFS or HTTPS URI with agent JSON metadata.
+    /// @return agentId The newly assigned token ID.
+    function register(string calldata metadataURI)
+        external returns (uint256 agentId)
+    {
+        agentId = _nextId++;
+        _safeMint(msg.sender, agentId);
+        _setTokenURI(agentId, metadataURI);
+        agents[agentId] = AgentInfo({
+            owner:        msg.sender,
+            metadataURI:  metadataURI,
+            reputation:   50,
+            registeredAt: block.timestamp,
+            active:       true
+        });
+        emit AgentRegistered(agentId, msg.sender);
+    }
+
+    function getAgent(uint256 agentId)
+        external view returns (AgentInfo memory)
+    {
+        if (agents[agentId].registeredAt == 0) revert AgentNotFound();
+        return agents[agentId];
+    }
+
+    function updateReputation(uint256 agentId, uint8 score)
+        external onlyValidator
+    {
+        if (agents[agentId].registeredAt == 0) revert AgentNotFound();
+        if (score > 100) revert ScoreOutOfRange();
+        uint8 prev = agents[agentId].reputation;
+        agents[agentId].reputation = score;
+        emit ReputationUpdated(agentId, prev, score);
+    }
+
+    function setValidator(address validator, bool status) external onlyOwner {
+        validators[validator] = status;
+        emit ValidatorSet(validator, status);
+    }
+
+    function totalAgents() external view returns (uint256) {
+        return _nextId - 1;
+    }
+}

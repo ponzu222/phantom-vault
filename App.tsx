@@ -1,0 +1,3 @@
+BASE_SEPOLIA_RPC_URL=https://sepolia.base.org
+WALLET_KEY=0x_your_private_key
+BASESCAN_API_KEY=your_basescan_key

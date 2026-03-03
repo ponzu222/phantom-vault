@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+/**
+ * @title VaultCore
+ * @notice Accumulates profits from ephemeral trading wallets.
+ *         Only the registered PhantomVault agent can deposit.
+ *         Only the owner can withdraw.
+ */
+contract VaultCore is Ownable, ReentrancyGuard {
+    address public agent;
+    uint256 public totalDeposited;
+    uint256 public totalWithdrawn;
+
+    event AgentUpdated(address indexed prev, address indexed next);
+    event Deposited(address indexed from, uint256 amount);
+    event Withdrawn(address indexed to, uint256 amount);
+
+    error OnlyAgent();
+    error ZeroAmount();
+    error InsufficientBalance();
+    error ZeroAddress();
+
+    modifier onlyAgent() {
+        if (msg.sender != agent) revert OnlyAgent();
+        _;
+    }
+
+    constructor(address _owner, address _agent) Ownable(_owner) {
+        if (_agent == address(0)) revert ZeroAddress();
+        agent = _agent;
+    }
+
+    /// @notice Deposit ETH profit from an ephemeral wallet.
+    function deposit() external payable onlyAgent {
+        if (msg.value == 0) revert ZeroAmount();
+        totalDeposited += msg.value;
+        emit Deposited(msg.sender, msg.value);
+    }
+
+    /// @notice Withdraw accumulated profits to a recipient.
+    function withdraw(address payable to, uint256 amount)
+        external onlyOwner nonReentrant
+    {
+        if (amount == 0) revert ZeroAmount();
+        if (address(this).balance < amount) revert InsufficientBalance();
+        if (to == address(0)) revert ZeroAddress();
+        totalWithdrawn += amount;
+        (bool ok,) = to.call{value: amount}("");
+        require(ok, "VaultCore: transfer failed");
+        emit Withdrawn(to, amount);
+    }
+
+    /// @notice Update the authorized agent address.
+    function setAgent(address _agent) external onlyOwner {
+        if (_agent == address(0)) revert ZeroAddress();
+        emit AgentUpdated(agent, _agent);
+        agent = _agent;
+    }
+
+    function getBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+
+    receive() external payable {}
+}

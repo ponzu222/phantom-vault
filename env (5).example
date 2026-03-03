@@ -1,0 +1,23 @@
+/**
+ * VaultCore SDK — typed wrapper around the on-chain contract.
+ */
+import { createPublicClient, http, parseAbi } from 'viem'
+import { baseSepolia } from 'viem/chains'
+
+const ABI = parseAbi([
+  'function getBalance() external view returns (uint256)',
+  'function totalDeposited() external view returns (uint256)',
+  'function totalWithdrawn() external view returns (uint256)',
+  'function agent() external view returns (address)',
+])
+
+export async function fetchVaultStats(rpcUrl: string, vaultAddress: `0x${string}`) {
+  const client = createPublicClient({ chain: baseSepolia, transport: http(rpcUrl) })
+  const [balance, deposited, withdrawn, agent] = await Promise.all([
+    client.readContract({ address: vaultAddress, abi: ABI, functionName: 'getBalance' }),
+    client.readContract({ address: vaultAddress, abi: ABI, functionName: 'totalDeposited' }),
+    client.readContract({ address: vaultAddress, abi: ABI, functionName: 'totalWithdrawn' }),
+    client.readContract({ address: vaultAddress, abi: ABI, functionName: 'agent' }),
+  ])
+  return { balance, deposited, withdrawn, agent }
+}
